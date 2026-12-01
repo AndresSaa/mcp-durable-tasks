@@ -109,6 +109,8 @@ function ensureWal(db: DatabaseSync, busyTimeoutMs: number): void {
 }
 
 function initialize(db: DatabaseSync, busyTimeoutMs: number): void {
+  // Even preparing sqlite_version() may read the schema on a cold open.
+  db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
   const version = db.prepare("SELECT sqlite_version() AS version").get()
     ?.version as string;
   const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
@@ -121,7 +123,6 @@ function initialize(db: DatabaseSync, busyTimeoutMs: number): void {
     );
   }
 
-  db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
   const initialized = hasSchema(db);
   ensureWal(db, busyTimeoutMs);
   db.exec("PRAGMA synchronous = FULL");
