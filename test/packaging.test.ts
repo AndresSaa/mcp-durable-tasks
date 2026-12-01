@@ -78,9 +78,10 @@ describe("dependency boundary", () => {
 });
 
 describe("entry points", () => {
-  it("exposes exactly the three public entry points", () => {
+  it("exposes exactly the four public entry points", () => {
     expect(Object.keys(manifest.exports).sort()).toEqual([
       ".",
+      "./sqlite",
       "./testing",
       "./wal",
     ]);

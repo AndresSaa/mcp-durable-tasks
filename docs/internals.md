@@ -23,7 +23,7 @@ Two halves that do not mix. **Everything right of `TaskStore` is durable.** Ever
 
 **`undefined` in a patch deletes.** A task leaving `input_required` clears its requests this way. Leaving the key present with `undefined` would make a non-JSON record that memory and a WAL replay represent differently; ignoring it would leave stale requests on a task that no longer waits. Third-party stores get this wrong first, so the conformance kit checks it.
 
-**Stores hand out deep copies.** Otherwise a caller mutating a returned `result` would change stored state behind the compare-and-swap, with no version bump and nothing logged. `record.ts` freezes a `structuredClone` on the way out of both stores.
+**Stores hand out detached records.** A caller mutating a returned `result` cannot change stored state behind the compare-and-swap. `record.ts` validates and copies plain JSON. SQLite reads decode a fresh JSON record.
 
 **Payloads are validated as JSON before commit.** `json.ts` rejects a `Map`, a `Date`, a cycle: anything `structuredClone` keeps but `JSON.stringify` flattens. Without it the two stores disagree (memory returns the `Map`, the WAL returns `{}` after a restart).
 
@@ -46,7 +46,7 @@ Two halves that do not mix. **Everything right of `TaskStore` is durable.** Ever
 | `input.ts`              | Runtime validation of the three MCP input request/result shapes              |
 | `input-round.ts`        | The `tasks/update` merge rule, as a pure function                            |
 | `json.ts`               | JSON-value validation                                                        |
-| `record.ts`             | Rules both stores share: expiry, patch merge, snapshot                       |
+| `record.ts`             | Rules the stores share: expiry, patch merge, snapshot                        |
 | `memory-store.ts`       | The dependency-free store                                                    |
 | `wal.ts`                | The durable store, `mcp-durable-tasks/wal`                                   |
 | `conformance.ts`        | The checks a `TaskStore` must pass                                           |

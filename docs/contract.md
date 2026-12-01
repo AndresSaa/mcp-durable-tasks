@@ -40,6 +40,7 @@ This file owns scope, invariants and conformance decisions; [api.md](api.md) own
 | --------------------------- | -------------------------------- | ------------------- |
 | `mcp-durable-tasks`         | engine, `MemoryTaskStore`, types | none                |
 | `mcp-durable-tasks/wal`     | `WalTaskStore`                   | `process-wal` peer  |
+| `mcp-durable-tasks/sqlite`  | `NodeSqliteTaskStore`            | `node:sqlite`       |
 | `mcp-durable-tasks/testing` | store conformance kit            | none                |
 
 The main entry point has zero runtime dependencies and imports no Node built-ins. `process-wal` is an optional peer used only by `/wal`.
@@ -75,7 +76,7 @@ No transition leaves a terminal state. `tasks/cancel` records the intent and abo
 - `createdAt` and `lastUpdatedAt` are ISO 8601. `lastUpdatedAt >= createdAt`, and it never moves backwards, even if the injected clock does.
 - TTL is measured from `createdAt`, also after a TTL update. `null` means no expiry. An expired task reads as not found, and replay discards it.
 - `pollIntervalMs` is an optional hint. `defaultPollIntervalMs: null` omits it; `undefined` selects the 1,000 ms default.
-- Results, errors, input payloads and direct store records must be recursive plain JSON before mutation. Cycles, holes, `undefined`, non-finite numbers, `bigint`, functions, symbols, `Map`, `Set`, `Date` and custom prototypes are rejected. Both stores turn `-0` into `0`, as a JSON round trip would.
+- Results, errors, input payloads and direct store records must be recursive plain JSON before mutation. Cycles, holes, `undefined`, non-finite numbers, `bigint`, functions, symbols, `Map`, `Set`, `Date` and custom prototypes are rejected. The stores turn `-0` into `0`, as a JSON round trip would.
 - A stored record that contradicts the state model is corrupt, and the engine refuses it rather than projecting or repairing it. Corrupt means a status payload missing or in the wrong state, or a `status` outside the five above. `tasks/get` throws "Stored task ... is inconsistent". For an unknown status, `tasks/update`, `tasks/cancel` and every worker write throw too: it is not terminal, but writing over it would make a corrupt record look valid.
 - Stored records are not re-validated; replay only checks that each is plain JSON. A record written before a check existed (a fractional hint, a failed task's non-JSON-RPC `error`) still opens, expiry follows the stored value, and `tasks/get` serves it unchanged and non-conforming until a write revises it: `progress()` for a hint, never for a terminal `error`, which stays until TTL elapses. Normalising on read was rejected: the wire would disagree with the record expiry is computed from, and replay never writes.
 
@@ -126,17 +127,17 @@ Stable references for tests, reviews and third-party stores:
 - **I5 — Lifetime input keys.** A request key is never reused within one task.
 - **I6 — Unpredictable IDs.** Task IDs use `crypto.randomUUID()` or equivalent 128-bit cryptographic randomness, never counters, timestamps or argument-derived hashes.
 - **I7 — No enumeration.** No public API lists all tasks. `sweep()` returns a count, never records or identifiers.
-- **I8 — Crash recovery.** After process death and reopen, `WalTaskStore` recovers every acknowledged live state, including terminal payloads until TTL expiry and input responses acknowledged while no worker was waiting. The host-loss boundary depends on `fsync`; see [durability.md](durability.md).
+- **I8 — Crash recovery.** `WalTaskStore` and `NodeSqliteTaskStore` recover acknowledged live state after process death. This includes terminal payloads until TTL expiry and input responses acknowledged while no worker was waiting. `WalTaskStore` requires one writer process. `NodeSqliteTaskStore` arbitrates writers on one host. See [durability](durability.md) for each store's flush boundary.
 
 `TaskStore.update()` is compare-and-swap. It rejects a stale `expectedVersion`, increments the version exactly once on commit, and applies only enumerable own string-keyed patch properties; `undefined` deletes a field. CAS protects the durable record; it does not route process-local worker effects.
 
-A store persists every `TaskRecord` field, including internal ones it does not use, through `create()`, `update()`, `get()` and, if durable, reopen or replay. Since `0.4.0` that includes `unclaimedInputResponses`: a store with a fixed field list would silently lose answers a client already gave. The conformance kit checks this on update, re-read and reopen. Both included stores keep whole records.
+A store persists every `TaskRecord` field, including internal ones it does not use, through `create()`, `update()`, `get()` and, if durable, reopen or replay. Since `0.4.0` that includes `unclaimedInputResponses`: a store with a fixed field list would silently lose answers a client already gave. The conformance kit checks this on update, re-read and reopen.
 
 `WalTaskStore` compaction writes a snapshot of all live records, then checkpoints and compacts old entries. Records already expired by its clock are left out and, once the checkpoint commits, dropped from the in-memory index, so memory never holds a task the next open will not replay, even if the clock later steps back. A terminal transition is not a checkpoint: that would erase the result on reopen. Automatic compaction runs after its triggering mutation is durable; its failure is observable but never turns that mutation into a rejection.
 
 ## Process boundaries
 
-`WalTaskStore` is single-process, single-writer, local-disk storage. Two processes writing one directory are unsupported and can corrupt it. Stateless or multi-instance servers need a `TaskStore` on their shared database.
+`WalTaskStore` owns one directory in a single process. `NodeSqliteTaskStore` lets multiple processes on the same host share a dedicated local file. Servers on different hosts need a `TaskStore` on their shared database.
 
 A live worker's `AbortSignal` and its `requestInput()` promise belong to its process, even when the record is shared. While the worker lives, `tasks/update` and `tasks/cancel` must reach that instance. After a crash the application resumes from durable state, which includes answers retained for `resumeInput()` ([input rounds](#input-rounds)); JavaScript continuations are not durable.
 
@@ -274,7 +275,7 @@ transport or compatibility entry point.
 ## Verification
 
 - Schema tests pin `schema.json`, `schema.ts` and `spec.types.ts` from the immutable `2026-07-28` snapshot so protocol drift is explicit ([details](#generated-schema-and-the-result-discriminator)). Ajv is a development dependency only. Known engine defects are kept as expected-fail tests that turn red once fixed. `pnpm check:schema` compares against `schema/2026-07-28/` over the network and reports, without failing, whether upstream `draft` diverged; it runs by hand and before a tag, not in CI.
-- The conformance kit runs against both included stores and deliberately broken ones (undefined ignored, `null` read as delete, dropped `error`, frozen `lastUpdatedAt`, dropped fields, fields unknown to an older field list dropped on write or replay, no CAS, live references). It accepts any clock origin the subject declares through `now()`. Optional clock and reopen capabilities are reported as real skips, never false passes.
+- The conformance kit runs against all included stores and deliberately broken ones (undefined ignored, `null` read as delete, dropped `error`, frozen `lastUpdatedAt`, dropped fields, fields unknown to an older field list dropped on write or replay, no CAS, live references). It accepts any clock origin the subject declares through `now()`. Optional clock and reopen capabilities are reported as real skips, never false passes.
 - Crash tests use child processes, explicit IPC commit points and real `SIGKILL`, and load `dist/`, not source.
 - The property-based state machine generates progress, TTL and clock changes, partial and duplicate inputs, cancellation, terminal races and foreign CAS conflicts, and compares complete records, wire projections and worker effects after every step.
 - CI runs Node 22 and 24 on Linux, macOS and Windows; Node Current is informative. Package validation checks CJS, ESM, declarations and a tarball installed without the optional WAL peer.
@@ -289,7 +290,7 @@ Before `1.0.0`, a breaking API change is a minor release with a clear changelog 
 - `0.3.0`: audit hardening and alignment with the stable `2026-07-28` revision; breaking, no new feature. On 13 October 2026 the owner gave it `0.3.0`, since breaking fixes cannot ship as a patch, and moved both planned features one minor later.
 - `0.4.0`: known-issues release, decided 14 October 2026; breaking, no new protocol feature. It closes the four defects the `0.3.0` changelog listed (`fail()` type, sampling `$schema` and `execution`, input responses after a restart) and aborts the signal on TTL expiry. Following [ext-tasks#11](https://github.com/modelcontextprotocol/ext-tasks/issues/11), the engine tightens wire shapes and offers a cooperative, process-local signal, and promises nothing more about stopping work.
 - `0.5.0`: a change emitter for `notifications/tasks` on `TaskLifecycle`. After each committed change through that lifecycle, it emits the closed `DetailedTask` projection `tasks/get` returns. It **emits, it does not deliver**: `subscriptions/listen`, its acknowledgement and transport writes stay in the host. The owner approved the [best-effort decision](#decision-best-effort-notifications-a7), and the public SDK host integration passes.
-- `0.6.0` (preferred following feature): first-party `NodeSqliteTaskStore` on `mcp-durable-tasks/sqlite`, on Node's built-in `node:sqlite` (the subpath needs Node 22.13+; the main entry stays on Node 22). It owns one dedicated local file and adds multi-process local CAS alongside `WalTaskStore`. It is not a remote, hosted or application-database adapter. The community-store non-goal then narrows to this one exception.
+- `0.6.0`: first-party [`NodeSqliteTaskStore`](api.md#nodesqlitetaskstore) on `mcp-durable-tasks/sqlite`. The main entry stays on Node 22.
 - The `0.5.0`/`0.6.0` order is delivery order, not a permanent reservation; it has already moved twice. If the emitter gate stays blocked while SQLite has a demonstrated need and is otherwise ready, a separate contract-only decision may give SQLite the next minor. That decision updates this contract, `AGENTS.md` and the execution plan before a feature worktree exists. Implementation never changes the order implicitly.
 - `1.0.0`: open extension questions are closed or recorded as package decisions, and `TaskStore`/`TaskLifecycle` become frozen semver contracts.
 
@@ -310,7 +311,7 @@ Without prior maintainer discussion, this repository does not add:
 
 - a second package, monorepo or package family;
 - framework adapters or workflow-engine bridges;
-- Redis, Postgres, D1, `better-sqlite3`, libSQL, Turso or other community stores. The one planned exception is a first-party `node:sqlite` store: one dedicated local file, no driver package, no URLs or credentials. SQLite adapters on any other driver stay community packages;
+- Redis, Postgres, D1, `better-sqlite3`, libSQL, Turso or other community stores. The first-party `node:sqlite` store owns one dedicated local file. SQLite adapters using other drivers stay community packages;
 - any MCP client or task follower, transport wrapper or SDK compatibility layer ([decision](#decision-no-client-follower));
 - the retired `2025-11-25` task vocabulary;
 - queues, retries, backoff, priorities, scheduling, cron or dead-letter logic;

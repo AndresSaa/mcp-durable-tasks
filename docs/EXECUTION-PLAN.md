@@ -189,7 +189,7 @@ El hueco cubrible aquí es más estrecho:
 
 1. **Más de un proceso sobre el mismo disco.** Dos writers en un directorio de `process-wal` corrompen el log. SQLite sí arbitra writers.
 2. **Una base inspectable** con herramientas ordinarias. En modo WAL existen sidecars `-wal` y `-shm` mientras hay conexiones activas, así que no se promete un único fichero físico en todo momento.
-3. **Sin peer `process-wal` y sin addon nativo.** `node:sqlite` es builtin [desde Node 22.13, sin flag](https://nodejs.org/download/release/v22.13.0/docs/api/sqlite.html).
+3. **Sin peer `process-wal` y sin addon nativo.** El store usa el módulo integrado `node:sqlite`.
 
 Complementa a `WalTaskStore`, no lo sustituye. `WalTaskStore` sigue siendo el de un stdio de un solo proceso; `NodeSqliteTaskStore` es el de un host local que necesita CAS entre procesos en la misma máquina. En su primera versión posee un fichero dedicado: no se inyecta una conexión de la aplicación ni se cambia el journal mode de una base ajena.
 
@@ -202,9 +202,9 @@ Sigue siendo disco local y **no** resuelve la afinidad del worker. El CAS proteg
 - Postgres, Redis, D1 u otro driver de comunidad.
 - Un executor SQL genérico, una abstracción `SqlTaskStore` o subpaths `/postgres`, `/libsql`, `/redis`.
 - Autenticación, URLs, construcción de clientes o ownership de transporte.
-- Subir el floor de Node del entry principal. `/sqlite` documenta 22.13+; `mcp-durable-tasks` y `/testing` siguen en Node 22.
+- Subir el mínimo de Node del entry principal. El [mínimo de SQLite](#versiones-de-node-para-sqlite) solo aplica a `/sqlite`.
 
-### Superficie prevista
+### Superficie
 
 ```ts
 new NodeSqliteTaskStore({
@@ -217,11 +217,11 @@ new NodeSqliteTaskStore({
 
 - `file: string` es obligatorio. El store abre y posee su conexión. Rechaza cadena vacía, `:memory:` y bases temporales; el directorio padre debe existir.
 - Varias instancias y procesos pueden abrir el mismo fichero **en el mismo host**. Compartirlo por NFS/SMB, en serverless efímero o entre hosts no está soportado.
-- `busyTimeoutMs` es un entero finito `>= 0`, default 250 ms. Se aplica con [`PRAGMA busy_timeout`](https://sqlite.org/pragma.html#pragma_busy_timeout), disponible en 22.13 (no se usa la opción de constructor de 22.16). Al agotarlo se propaga el error SQLite original, no un `ConcurrentUpdateError` ni un retry oculto.
+- `busyTimeoutMs` es un entero de 0 a 2.147.483.647, default 250 ms. Se aplica con [`PRAGMA busy_timeout`](https://sqlite.org/pragma.html#pragma_busy_timeout). Las escrituras propagan el error original de SQLite cuando se agota. Solo el cambio inicial del journal a WAL reintenta `SQLITE_BUSY` dentro del plazo, porque SQLite puede devolverlo sin esperar cuando compiten dos aperturas.
 - `maxEntryBytes` mide el UTF-8 de `record_json`, default 8 MiB. Se valida antes de abrir una transacción y reutiliza `TaskEntryTooLargeError` y su código estable. El mensaje de ese error deja de nombrar solo a `WalTaskStore` en el mismo cambio. El envelope de WAL y la fila SQLite no son byte a byte portables en el borde: quien alterne stores debe dejar margen.
 - `now` es la costura de reloj para TTL y tests. `close()` es idempotente y solo cierra la conexión que el store posee.
 
-[`DatabaseSync` es síncrono](https://nodejs.org/download/release/v22.13.0/docs/api/sqlite.html#class-databasesync) y bloquea el event loop. Los métodos devuelven `Promise` porque `TaskStore` lo exige, pero el trabajo SQLite ocurre antes de resolver; no se presenta como off-thread. El timeout corto y el límite de payload acotan los dos bloqueos controlables. La documentación recomienda `WalTaskStore` o un store remoto cuando esa sincronía no sea aceptable.
+[`DatabaseSync` es síncrono](https://nodejs.org/download/release/v22.22.3/docs/api/sqlite.html#class-databasesync) y bloquea el event loop. Los métodos devuelven `Promise` porque `TaskStore` lo exige. El timeout y el límite de payload acotan la espera por locks y el tamaño de las escrituras.
 
 ### Contrato de durabilidad que hay que escribir, no inferir
 
@@ -230,15 +230,31 @@ Mismo listón que `WalTaskStore` en [`durability.md`](./durability.md). Antes de
 - Fichero dedicado con tablas privadas `_mcp_durable_tasks_records` y `_mcp_durable_tasks_meta`. No usar `PRAGMA user_version`.
 - Snapshot canónico en `record_json` más escalares indexados (`task_id`, `version`, `expires_at`). `expires_at` es `REAL`, para preservar el contrato numérico actual, con índice dedicado para `sweep`. Sin API de enumeración (I7).
 - El schema v1 y cada migración futura se crean bajo `BEGIN IMMEDIATE`, con rollback ante error y rechazo de versiones futuras desconocidas. La primera release solo implementa vacío a v1, sin framework genérico de migraciones. Dos procesos que abren a la vez nunca ven medio schema.
-- Al abrir: fijar el busy timeout, ejecutar y verificar `journal_mode=WAL` y `synchronous=FULL`, y solo entonces migrar y preparar statements. [WAL es una propiedad persistente](https://www.sqlite.org/wal.html#persistence_of_wal_mode) del fichero; por eso el fichero es propiedad de este store.
+- Al abrir: comprobar [la versión de SQLite](#versiones-de-node-para-sqlite), fijar el busy timeout, ejecutar y verificar `journal_mode=WAL` y `synchronous=FULL`, y solo entonces migrar y preparar statements. [WAL es una propiedad persistente](https://www.sqlite.org/wal.html#persistence_of_wal_mode) del fichero; por eso el fichero es propiedad de este store.
 - `create` no resuelve hasta después del commit (I1). `get` no muta (I3).
-- Toda escritura abre `BEGIN IMMEDIATE`. `update` normaliza y mide antes de esa transacción y escribe `record_json`, `version` y `expires_at` en un único `UPDATE ... WHERE task_id = ? AND version = ?`. Si afecta cero filas, consulta el estado actual **dentro de la misma transacción**, hace rollback y construye `ConcurrentUpdateError`: versión viva exacta si existe, `undefined` si falta o expiró. Así otro writer no cambia el diagnóstico entre el CAS y la lectura. `SQLITE_BUSY` nunca se disfraza de CAS perdido.
+- Toda escritura abre `BEGIN IMMEDIATE`. `update` comprueba la versión viva al leer. Si coincide, normaliza y mide antes de la transacción y escribe `record_json`, `version` y `expires_at` con un `UPDATE` condicionado por ID, versión y expiración. Si afecta cero filas, lee la versión viva **dentro de la misma transacción** y hace rollback. `ConcurrentUpdateError` informa de esa versión o de `undefined` cuando el registro falta o expiró.
 - `sweep` borra las caducadas y devuelve solo el recuento.
 - Cada operación reutiliza statements preparados. `get` y `update` usan la primary key, `sweep` el índice de expiración. Ni scan para leer por id ni prepare por operación.
 - Documentar la frontera exacta entre crash de proceso y pérdida de corriente, y que WAL + `synchronous=FULL` no corrige un filesystem que incumpla flush o locking.
 - I8 pasa a ser específico por store: `WalTaskStore` sigue siendo single-writer y el store SQLite documenta writers concurrentes en el mismo fichero local. Las [fronteras de proceso](./contract.md#process-boundaries) se reescriben en el mismo cambio.
 
-`node:sqlite` sigue en desarrollo activo en Node 22 y el subpath usa solo APIs presentes en 22.13. Si una API se mueve antes de 1.0, es un breaking menor con entrada de changelog.
+### Versiones de Node para SQLite
+
+`/sqlite` requiere SQLite **3.51.3 o posterior** por la corrección del
+[fallo WAL-reset](https://www.sqlite.org/wal.html#the_wal_reset_bug). Al abrir,
+comprobar `sqlite_version()` y rechazar versiones anteriores antes de configurar
+WAL o migrar. En las distribuciones oficiales de Node, los mínimos son
+[22.22.3 en 22.x](https://nodejs.org/en/blog/release/v22.22.3),
+[24.15.0 en 24.x](https://nodejs.org/en/blog/release/v24.15.0) y
+26.0.0 en 26.x. El resto del paquete sigue admitiendo Node 22.
+
+La [prueba de CAS y recuperación](../scripts/probe-sqlite-cas.mjs) pasó en
+Windows con esos tres mínimos (SQLite 3.51.3) y con Node 26.14.0 (SQLite
+3.54.1). Un proceso pierde el CAS y recibe la versión ganadora. Al reabrir tras
+`SIGKILL` se descarta la escritura sin `COMMIT` y se recupera el resultado
+terminal confirmado. La prueba desactiva el checkpoint automático. Node
+22.22.2 y 24.14.1 también pasan este escenario, pero incorporan SQLite 3.51.2
+y siguen expuestos al fallo de WAL con checkpoints concurrentes.
 
 ### Work Item y puerta de readiness
 
@@ -252,7 +268,7 @@ Work Item: F13.1
 Tipo: feat
 Slug: node-sqlite-store
 Base: main
-Estado: blocked-by-strategic-readiness-gate
+Estado: en revisión (puerta 1, v0.5.0 publicada)
 Orca identity: feat/f13-1-node-sqlite-store
 Relationship: no-parent
 ```
@@ -268,7 +284,7 @@ F13.1 es la única Work Item. Los tracks F13.1a a F13.1f viven en el mismo workt
 - **F13.1d — Crash tests.** A la altura de la Fase 6: hijo real, `SIGKILL` real, puntos de sincronización explícitos, contra `dist/`. Cubren creación durable, input aparcado, terminal con payload y reopen tras kill.
   _Hecho cuando:_ I8 está demostrada para este store, con la frontera de `synchronous=FULL` escrita en `durability.md`.
 - **F13.1e — Rendimiento y empaquetado.** Statements preparados una vez y `EXPLAIN QUERY PLAN` que demuestre primary key para `get`/`update` e índice de expiración para `sweep`, también con un dataset grande. Un stress de cuatro procesos, cien mutaciones confirmadas cada uno sobre una task propia y sin retries, debe conservar las cuatro versiones finales sin `SQLITE_BUSY`; el test de lock retenido demuestra el error al agotar el timeout. Ningún gate de milisegundos dependiente del runner. Un benchmark puede informar latencias, pero ninguna cifra entra en docs ni bloquea CI hasta medirse de forma estable.
-  Añadir `exports`, `attw --profile node16` y `publint --strict`. El smoke del tarball sin `process-wal` sigue demostrando que `.` y `/testing` no lo necesitan e importa `/sqlite`, que es builtin y no un peer. La matriz de CI ejecuta los tests nuevos y una pierna `sqlite-floor` fija Node 22.13 en Linux, macOS y Windows, porque `22.x` actual no impide usar una API añadida en 22.16.
+  Añadir `exports`, `attw --profile node16` y `publint --strict`. El smoke del tarball sin `process-wal` sigue demostrando que `.` y `/testing` no lo necesitan e importa `/sqlite`, que usa un builtin. La matriz de CI ejecuta los tests nuevos y una pierna `sqlite-floor` fija Node 22.22.3 en Linux, macOS y Windows para comprobar el mínimo de APIs y de SQLite.
   _Hecho cuando:_ `pnpm lint:package` pasa y un consumidor sin `process-wal` puede importar `/sqlite`.
 - **F13.1f — Docs y auditoría.** README (tercer store, cuándo usar cuál), `api.md`, `contract.md` (superficie, I8, fronteras de proceso, non-goals), `durability.md`, este plan y `CHANGELOG.md`. Auditoría independiente antes del merge, no solo antes del tag; cada hallazgo se verifica con un test que falla antes de corregirlo. El editor abre el PR; el auditor revisa el mismo worktree sin editar código de producto.
 

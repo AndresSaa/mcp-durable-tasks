@@ -2,7 +2,7 @@ import type { TaskPatch, TaskRecord } from "./types.js";
 import { normalizeJsonObject } from "./json.js";
 
 /**
- * Record rules both included stores share, and that any third-party store has
+ * Record rules the included stores share, and that any third-party store has
  * to reproduce.
  *
  * They live here rather than in either store because they are contract, not
@@ -19,10 +19,15 @@ import { normalizeJsonObject } from "./json.js";
  * previous, shorter TTL would already have doomed.
  */
 export function hasExpired(record: TaskRecord, now: number): boolean {
-  if (record.ttlMs === null) return false;
+  const expiry = expiresAt(record);
+  return expiry !== null && now >= expiry;
+}
+
+export function expiresAt(record: TaskRecord): number | null {
+  if (record.ttlMs === null) return null;
   const createdAt = Date.parse(record.createdAt);
-  if (Number.isNaN(createdAt)) return false;
-  return now >= createdAt + record.ttlMs;
+  const expiry = createdAt + record.ttlMs;
+  return Number.isNaN(expiry) ? null : expiry;
 }
 
 /**

@@ -41,6 +41,16 @@
         "types": "./dist/testing.d.cts",
         "default": "./dist/testing.cjs"
       }
+    },
+    "./sqlite": {
+      "import": {
+        "types": "./dist/sqlite.d.ts",
+        "default": "./dist/sqlite.js"
+      },
+      "require": {
+        "types": "./dist/sqlite.d.cts",
+        "default": "./dist/sqlite.cjs"
+      }
     }
   },
   "files": [
@@ -57,7 +67,7 @@
     "provenance": true
   },
   "scripts": {
-    "build": "tsup src/index.ts src/wal.ts src/testing.ts --format cjs,esm --dts --clean",
+    "build": "tsup src/index.ts src/wal.ts src/sqlite.ts src/testing.ts --format cjs,esm --dts --clean",
     "prepack": "node --run build",
     "test": "node --run build && vitest run",
     "test:watch": "node --run build && vitest",
