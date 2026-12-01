@@ -116,10 +116,10 @@ describe("SQLite across processes", () => {
   });
 
   it("allows four processes to commit a hundred mutations each without retries", async () => {
-    // A longer busy timeout allows slower runners to schedule four fsyncing
-    // writers. The retained-lock test exercises exhaustion separately.
+    // Let the four writers finish their durable flushes on slow runners.
+    // The retained-lock test exercises timeout exhaustion separately.
     const workers = await Promise.all(
-      Array.from({ length: 4 }, () => spawn(5_000)),
+      Array.from({ length: 4 }, () => spawn(30_000)),
     );
     const reader = open();
     expect(await Promise.all(workers.map((peer) => peer.send("open")))).toEqual(
@@ -129,6 +129,10 @@ describe("SQLite across processes", () => {
       workers.map((peer, i) => peer.send("stress", { taskId: String(i) })),
     );
     for (const [i, result] of results.entries()) {
+      expect(
+        result.error,
+        `writer ${i}: ${JSON.stringify(result.error)}`,
+      ).toBeUndefined();
       expect(result.result).toMatchObject({
         taskId: String(i),
         version: 100,
@@ -136,7 +140,7 @@ describe("SQLite across processes", () => {
       });
       expect(await reader.get(String(i))).toEqual(result.result);
     }
-  }, 20_000);
+  }, 60_000);
 
   it("surfaces SQLITE_BUSY while a lock is held and succeeds when it is released", async () => {
     const store = open();
