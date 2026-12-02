@@ -7,3 +7,7 @@ test/fixtures/ext-tasks/
 # Generated
 dist/
 coverage/
+
+# Written by pnpm. Its quote style is pnpm's, not ours, and tools that
+# update it (Dependabot) cannot run prettier.
+pnpm-lock.yaml
