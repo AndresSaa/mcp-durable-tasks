@@ -10,3 +10,6 @@ overrides:
   # GHSA-587h-7wmj-h5pm (Vite) and GHSA-mrhx-c7xc-m3w5 (Zod).
   "vite@>=8.2.0 <=8.2.3": 8.2.4
   "zod@<4.6.6": 4.6.7
+  # fast-uri advisories fixed in 3.1.9; cross-spawn Windows batch-file injection fixed in 7.1.0.
+  "fast-uri@<3.1.9": 3.1.9
+  "cross-spawn@<7.1.0": 7.1.1
