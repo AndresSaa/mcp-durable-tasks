@@ -94,8 +94,8 @@ Three things about the layout that are decisions, not accidents:
 - **The "no `node:*`" boundary is an eslint rule, not a tsconfig.** `tsc` has
   one `types` setting for the whole project, so it cannot say "these files may
   touch Node built-ins while those may not". `eslint.config.js` restricts
-  `node:*` imports in `src/index.ts` and `src/testing.ts` and leaves
-  `src/wal.ts` alone.
+  `node:*` imports in `src/index.ts` and `src/testing.ts`. The Node-only
+  store entry points are `src/wal.ts` and `src/sqlite.ts`.
 
 No `pnpm bench` yet — process-wal already benchmarks the storage layer this
 package builds on; add one here only when a quantitative claim about the

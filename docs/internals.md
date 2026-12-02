@@ -48,7 +48,8 @@ Two halves that do not mix. **Everything right of `TaskStore` is durable.** Ever
 | `json.ts`               | JSON-value validation                                                        |
 | `record.ts`             | Rules the stores share: expiry, patch merge, snapshot                        |
 | `memory-store.ts`       | The dependency-free store                                                    |
-| `wal.ts`                | The durable store, `mcp-durable-tasks/wal`                                   |
+| `wal.ts`                | Single-process WAL store, `mcp-durable-tasks/wal`                            |
+| `sqlite.ts`             | Local SQLite store shared by processes, `mcp-durable-tasks/sqlite`           |
 | `conformance.ts`        | The checks a `TaskStore` must pass                                           |
 | `testing.ts`            | `mcp-durable-tasks/testing` — the kit's public surface                       |
 | `validation.ts`         | Small shared argument guards                                                 |

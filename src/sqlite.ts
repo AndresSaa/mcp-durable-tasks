@@ -57,11 +57,13 @@ function immediate<T>(db: DatabaseSync, work: () => T): T {
 function hasSchema(db: DatabaseSync): boolean {
   const objects = db
     .prepare(
-      "SELECT name, type, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'",
+      "SELECT name, sql FROM sqlite_schema WHERE name NOT GLOB 'sqlite_*'",
     )
     .all();
   if (objects.length === 0) return false;
-  if (objects.some(({ name, type }) => name === meta && type === "table")) {
+  if (
+    objects.some(({ name, sql }) => name === meta && sql === schemaV1.get(meta))
+  ) {
     const version = db
       .prepare(`SELECT schema_version FROM ${meta} WHERE id = 1`)
       .get()?.schema_version;
@@ -111,15 +113,22 @@ function ensureWal(db: DatabaseSync, busyTimeoutMs: number): void {
 function initialize(db: DatabaseSync, busyTimeoutMs: number): void {
   // Even preparing sqlite_version() may read the schema on a cold open.
   db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
-  const version = db.prepare("SELECT sqlite_version() AS version").get()
-    ?.version as string;
-  const [major = 0, minor = 0, patch = 0] = version.split(".").map(Number);
+  const version = db
+    .prepare("SELECT sqlite_version() AS version")
+    .get()?.version;
+  const parts =
+    typeof version === "string" && /^\d+\.\d+\.\d+$/.test(version)
+      ? version.split(".").map(Number)
+      : [];
+  const [major, minor, patch] = parts;
   if (
+    parts.length !== 3 ||
+    !parts.every(Number.isSafeInteger) ||
     major < 3 ||
     (major === 3 && (minor < 51 || (minor === 51 && patch < 3)))
   ) {
     throw new Error(
-      `NodeSqliteTaskStore requires SQLite 3.51.3 or later (found ${version})`,
+      `NodeSqliteTaskStore requires SQLite 3.51.3 or later (found ${String(version)})`,
     );
   }
 
@@ -192,7 +201,7 @@ export class NodeSqliteTaskStore implements TaskStore {
       `);
       this.#update = this.#db.prepare(`
         UPDATE ${records} SET version = ?, expires_at = ?, record_json = ?
-        WHERE task_id = ? AND version = ? AND ${live}
+        WHERE task_id = ? AND version = ? AND record_json = ? AND ${live}
       `);
       this.#version = this.#db.prepare(`
         SELECT version FROM ${records} WHERE task_id = ? AND ${live}
@@ -246,7 +255,8 @@ export class NodeSqliteTaskStore implements TaskStore {
         current?.version as number | undefined,
       );
     }
-    const next = applyPatch(decode(current.record_json as string), patch);
+    const previousJson = current.record_json as string;
+    const next = applyPatch(decode(previousJson), patch);
     const json = this.#encode(next);
     const expiry = expiresAt(next);
     return immediate(this.#db, () => {
@@ -257,6 +267,8 @@ export class NodeSqliteTaskStore implements TaskStore {
         json,
         id,
         expectedVersion,
+        // A sweep and recreate can reuse both the ID and the version.
+        previousJson,
         now,
         now,
       );

@@ -86,6 +86,22 @@ describe("NodeSqliteTaskStore", () => {
     });
   });
 
+  it("reports a foreign schema when an unrelated table reuses the metadata name", () => {
+    using db = new DatabaseSync(file);
+    db.exec(
+      `CREATE TABLE ${metadata} (name TEXT); INSERT INTO ${metadata} VALUES ('keep')`,
+    );
+    expect(() => open()).toThrow(
+      /requires a dedicated database with its own schema/,
+    );
+    expect(db.prepare("PRAGMA journal_mode").get()).toMatchObject({
+      journal_mode: "delete",
+    });
+    expect(db.prepare(`SELECT name FROM ${metadata}`).get()).toMatchObject({
+      name: "keep",
+    });
+  });
+
   it("rejects an incompatible schema with the expected names before switching its journal mode", async () => {
     {
       using db = new DatabaseSync(file);
@@ -194,6 +210,40 @@ describe("NodeSqliteTaskStore", () => {
     });
   });
 
+  it("keeps a replacement task when its ID and version match the preflight read", async () => {
+    const first = open({ now: () => epoch });
+    const second = open({ now: () => epoch + 10 });
+    await first.create({ ...record, ttlMs: 10 });
+    const replacement = {
+      ...record,
+      createdAt: new Date(epoch + 10).toISOString(),
+      lastUpdatedAt: new Date(epoch + 10).toISOString(),
+      statusMessage: "replacement",
+    };
+    let replaced: Promise<[number, void]> | undefined;
+    const error: unknown = await first
+      .update(
+        "task",
+        {
+          get statusMessage() {
+            // Both writes finish before the stale update opens its transaction.
+            replaced = Promise.all([
+              second.sweep(),
+              second.create(replacement),
+            ]);
+            return "stale";
+          },
+        },
+        0,
+      )
+      .catch((error: unknown) => error);
+
+    expect(await replaced).toEqual([1, undefined]);
+    expect(isConcurrentUpdateError(error)).toBe(true);
+    expect(error).toMatchObject({ expectedVersion: 0, actualVersion: 0 });
+    expect(await second.get("task")).toEqual(replacement);
+  });
+
   it("rechecks live TTL after preparing the patch and preserves fractional expiry", async () => {
     let time = epoch;
     const store = open({ now: () => time });
@@ -240,7 +290,7 @@ describe("NodeSqliteTaskStore", () => {
       /SEARCH .* USING INDEX sqlite_autoindex/,
     );
     check(
-      `UPDATE ${table} SET version = ?, expires_at = ?, record_json = ? WHERE task_id = ? AND version = ? AND ${live}`,
+      `UPDATE ${table} SET version = ?, expires_at = ?, record_json = ? WHERE task_id = ? AND version = ? AND record_json = ? AND ${live}`,
       /SEARCH .* USING INDEX sqlite_autoindex/,
     );
     check(

@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { describe, expect, it } from "vitest";
+import type { TaskStore } from "../src/types.js";
 
 // The manifest is not just metadata here. The public contract explains that the npm
 // "mcp task*" namespace is entirely to-do-list managers, and that the only
@@ -91,42 +92,62 @@ describe("entry points", () => {
     expect(manifest.engines.node).toBe(">=22");
   });
 
-  it("recognises a WAL error created by the separate CJS entry bundle", async () => {
-    const require = createRequire(import.meta.url);
-    const main = require("../dist/index.cjs") as {
-      isTaskEntryTooLargeError(error: unknown): boolean;
-    };
-    const wal = require("../dist/wal.cjs") as {
-      WalTaskStore: new (options: { dir: string; maxEntryBytes: number }) => {
-        create(record: object): Promise<void>;
-        close(): Promise<void>;
-      };
-    };
-    const dir = mkdtempSync(path.join(tmpdir(), "mdt-cjs-errors-"));
-    const store = new wal.WalTaskStore({ dir, maxEntryBytes: 256 });
-    try {
-      let failure: unknown;
-      try {
-        await store.create({
-          taskId: "large",
-          status: "completed",
-          createdAt: "2026-08-10T00:00:00.000Z",
-          lastUpdatedAt: "2026-08-10T00:00:00.000Z",
-          ttlMs: null,
-          version: 0,
-          result: { blob: "x".repeat(1_024) },
+  const require = createRequire(import.meta.url);
+  it.each([
+    {
+      entry: "/wal",
+      open(dir: string): TaskStore {
+        const { WalTaskStore } =
+          require("../dist/wal.cjs") as typeof import("../src/wal.js");
+        return new WalTaskStore({ dir, maxEntryBytes: 256 });
+      },
+    },
+    {
+      entry: "/sqlite",
+      open(dir: string): TaskStore {
+        const { NodeSqliteTaskStore } =
+          require("../dist/sqlite.cjs") as typeof import("../src/sqlite.js");
+        return new NodeSqliteTaskStore({
+          file: path.join(dir, "tasks.sqlite"),
+          maxEntryBytes: 256,
         });
-      } catch (error) {
-        failure = error;
-      }
+      },
+    },
+  ])(
+    "recognises errors created by the separate $entry CJS bundle",
+    async ({ open }) => {
+      const main =
+        require("../dist/index.cjs") as typeof import("../src/index.js");
+      const dir = mkdtempSync(path.join(tmpdir(), "mdt-cjs-errors-"));
+      try {
+        const store = open(dir);
+        try {
+          const record = {
+            taskId: "large",
+            status: "working" as const,
+            createdAt: "2026-08-10T00:00:00.000Z",
+            lastUpdatedAt: "2026-08-10T00:00:00.000Z",
+            ttlMs: null,
+            version: 0,
+          };
+          const oversized: unknown = await store
+            .create({ ...record, result: { blob: "x".repeat(1_024) } })
+            .catch((error: unknown) => error);
+          expect(main.isTaskEntryTooLargeError(oversized)).toBe(true);
 
-      expect(failure).toBeDefined();
-      expect(main.isTaskEntryTooLargeError(failure)).toBe(true);
-    } finally {
-      await store.close();
-      rmSync(dir, { recursive: true, force: true });
-    }
-  });
+          await store.create(record);
+          const conflict: unknown = await store
+            .update(record.taskId, {}, 1)
+            .catch((error: unknown) => error);
+          expect(main.isConcurrentUpdateError(conflict)).toBe(true);
+        } finally {
+          await store.close();
+        }
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    },
+  );
 });
 
 describe("published documentation", () => {

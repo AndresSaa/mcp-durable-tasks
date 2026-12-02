@@ -87,7 +87,7 @@ SQLite counts the UTF-8 bytes of the JSON record. The WAL store also counts its 
 
 The store enables `journal_mode=WAL` and `synchronous=FULL` for durable commits. It rejects foreign databases and unknown schema versions. SQLite recovers committed rows when the file is reopened after a crash. Changes without a commit are discarded. A write that was still in flight may have committed before the caller received the result. Survival after power loss depends on the filesystem and storage honoring SQLite's locks and flushes.
 
-Every write puts the JSON and its indexed version and expiry in one transaction. Competing updates use CAS. Reads leave records unchanged. Expired rows stay hidden until `sweep()` deletes them. Keep process clocks aligned for shared expiry.
+Every write puts the JSON and its indexed version and expiry in one transaction. CAS checks the version and the record read before the write. A task recreated between the read and the write can therefore raise `ConcurrentUpdateError` with the same expected and actual version. Reads leave records unchanged. Expired rows stay hidden until `sweep()` deletes them. Keep process clocks aligned for shared expiry.
 
 `test/sqlite-process.test.ts` covers simultaneous opens, lock contention, four independent writers and recovery after `SIGKILL`, including a transaction that spilled uncommitted pages to the WAL.
 

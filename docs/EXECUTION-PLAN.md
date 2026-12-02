@@ -232,7 +232,7 @@ Mismo listón que `WalTaskStore` en [`durability.md`](./durability.md). Antes de
 - El schema v1 y cada migración futura se crean bajo `BEGIN IMMEDIATE`, con rollback ante error y rechazo de versiones futuras desconocidas. La primera release solo implementa vacío a v1, sin framework genérico de migraciones. Dos procesos que abren a la vez nunca ven medio schema.
 - Al abrir: fijar el busy timeout antes de la primera consulta, comprobar [la versión de SQLite](#versiones-de-node-para-sqlite) y el esquema, verificar `journal_mode=WAL` y `synchronous=FULL`, y solo entonces migrar y preparar statements. [WAL es una propiedad persistente](https://www.sqlite.org/wal.html#persistence_of_wal_mode) del fichero; por eso el fichero es propiedad de este store.
 - `create` no resuelve hasta después del commit (I1). `get` no muta (I3).
-- Toda escritura abre `BEGIN IMMEDIATE`. `update` comprueba la versión viva al leer. Si coincide, normaliza y mide antes de la transacción y escribe `record_json`, `version` y `expires_at` con un `UPDATE` condicionado por ID, versión y expiración. Si afecta cero filas, lee la versión viva **dentro de la misma transacción** y hace rollback. `ConcurrentUpdateError` informa de esa versión o de `undefined` cuando el registro falta o expiró.
+- Toda escritura abre `BEGIN IMMEDIATE`. `update` normaliza y mide antes de entrar. El `UPDATE` comprueba ID, versión, expiración y el JSON leído. Si afecta cero filas, lee la versión viva dentro de la transacción y hace rollback. Véase [CAS en SQLite](./durability.md#sqlite).
 - `sweep` borra las caducadas y devuelve solo el recuento.
 - Cada operación reutiliza statements preparados. `get` y `update` usan la primary key, `sweep` el índice de expiración. Ni scan para leer por id ni prepare por operación.
 - Documentar la frontera exacta entre crash de proceso y pérdida de corriente, y que WAL + `synchronous=FULL` no corrige un filesystem que incumpla flush o locking.
@@ -248,13 +248,11 @@ WAL o migrar. En las distribuciones oficiales de Node, los mínimos son
 [24.15.0 en 24.x](https://nodejs.org/en/blog/release/v24.15.0) y
 26.0.0 en 26.x. El resto del paquete sigue admitiendo Node 22.
 
-La [prueba de CAS y recuperación](../scripts/probe-sqlite-cas.mjs) pasó en
-Windows con esos tres mínimos (SQLite 3.51.3) y con Node 26.14.0 (SQLite
-3.54.1). Un proceso pierde el CAS y recibe la versión ganadora. Al reabrir tras
-`SIGKILL` se descarta la escritura sin `COMMIT` y se recupera el resultado
-terminal confirmado. La prueba desactiva el checkpoint automático. Node
-22.22.2 y 24.14.1 también pasan este escenario, pero incorporan SQLite 3.51.2
-y siguen expuestos al fallo de WAL con checkpoints concurrentes.
+La prueba de concepto pasó en Windows con esos tres mínimos y con Node
+26.14.0 (SQLite 3.54.1). Node 22.22.2 y 24.14.1 también pasaron esa prueba,
+pero incorporan SQLite 3.51.2, expuesto al fallo con checkpoints concurrentes.
+Las [pruebas entre procesos](../test/sqlite-process.test.ts) verifican ahora
+el CAS y la recuperación tras `SIGKILL` contra el store compilado en `dist/`.
 
 ### Work Item y puerta de readiness
 
