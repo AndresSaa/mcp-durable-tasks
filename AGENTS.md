@@ -376,10 +376,10 @@ behind each rule:
   `gh pr edit` if the client added it after creation. If a local commit already
   contains attribution, rewrite its message before pushing.
 
-  When `.githooks/prepare-commit-msg` is installed and `pnpm install` has set
-  `core.hooksPath` to `.githooks`, the hook strips attribution from commit
-  messages. Check and clean commit messages manually if the hook is unavailable.
-  Do not use `--no-verify`.
+  `pnpm install` sets the repository's `core.hooksPath` to `.githooks` unless
+  Git already has hooks configured. The `prepare-commit-msg` hook removes known
+  attribution lines from the draft commit message. Inspect the final message,
+  especially after editing or when using custom hooks. Do not use `--no-verify`.
 
 - Every PR targets `main`, never another PR; squash-merge only; green matrix
   required (Linux/macOS/Windows × Node 22/24, plus a non-blocking Node Current

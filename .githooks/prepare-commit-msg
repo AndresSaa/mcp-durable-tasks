@@ -1,0 +1,47 @@
+#!/bin/sh
+
+message=$1
+[ -r "$message" ] || exit 1
+filtered=$(mktemp "${message}.XXXXXX") || exit 1
+trap 'rm -f "$filtered"' EXIT
+
+# Strip standalone attribution and leave ordinary co-author trailers intact.
+if awk '
+  BEGIN {
+    tool = "(cursor( agent)?|claude( code| (opus|sonnet|haiku)( [0-9.]+)?)?|codex|openai codex|(github )?copilot|chatgpt|gemini)"
+    claim = "(made|generated|created|written|edited|authored) (with|by)|made-with:|generated-by:|(escrito|editado|creado|generado) (por|con)"
+  }
+  {
+    line = tolower($0)
+    sub(/[[:space:]]+$/, "", line)
+    sub(/^[[:space:]]*/, "", line)
+
+    if (line ~ /^co-authored-by:[[:space:]]*/) {
+      sub(/^co-authored-by:[[:space:]]*/, "", line)
+      author = line
+      sub(/[[:space:]]*<[^>]+>$/, "", author)
+      if (author ~ ("^" tool "(\\[bot\\])?$") ||
+          line ~ /<(cursoragent@cursor[.]com|noreply@anthropic[.]com)>$/) {
+        removed = 1
+        next
+      }
+    } else {
+      sub(/^([-*][[:space:]]+|>[[:space:]]*)/, "", line)
+      sub(/^🤖[[:space:]]*/, "", line)
+      sub(/^\[?!\[/, "", line)
+      gsub(/[*_`]/, "", line)
+      if (line ~ ("^(" claim ")[[:space:]]*\\[?" tool "([][[:space:].!]|$)")) {
+        removed = 1
+        next
+      }
+    }
+
+    print
+  }
+  END { if (!removed) exit 3 }
+' "$message" >"$filtered"; then
+  cat "$filtered" >"$message"
+else
+  # 3 means no match. Keep the original file byte for byte.
+  [ "$?" -eq 3 ]
+fi
