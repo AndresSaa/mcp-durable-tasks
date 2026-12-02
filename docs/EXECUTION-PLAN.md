@@ -6,7 +6,7 @@
 
 ## 0. Dónde estamos
 
-Última revisión: 12 de noviembre de 2026.
+Última revisión: 2 de diciembre de 2026.
 
 | Versión  | Estado                                                                                                                                                                             |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,7 +17,7 @@
 | `v0.4.0` | Publicada. Cierra los problemas conocidos de `0.3.0`, aborta la `signal` del worker al vencer el TTL y corrige las carreras de input que encontraron dos auditorías más.           |
 | `v0.4.1` | Publicada. Solo docs: README reescrito y docs actualizados en npm. Sin cambios de código.                                                                                          |
 | `v0.5.0` | Publicada en npm con OIDC y provenance. Incluye el emisor de F12.                                                                                                                  |
-| `v0.6.0` | Preferida: Fase 13, `NodeSqliteTaskStore`.                                                                                                                                         |
+| `v0.6.0` | Fase 13 fusionada. Versión preparada para el tag.                                                                                                                                  |
 
 El orden de `0.5.0` y `0.6.0` es una decisión de [contrato de versiones](./contract.md#version-contract), no una reserva irrevocable. Cambiarlo exige antes un cambio contractual.
 
@@ -266,7 +266,7 @@ Work Item: F13.1
 Tipo: feat
 Slug: node-sqlite-store
 Base: main
-Estado: en revisión (puerta 1, v0.5.0 publicada)
+Estado: fusionada (#66)
 Orca identity: feat/f13-1-node-sqlite-store
 Relationship: no-parent
 ```
