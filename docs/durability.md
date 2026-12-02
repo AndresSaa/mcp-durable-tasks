@@ -1,12 +1,12 @@
 # Durability
 
-What survives what, where the boundary is, and the two configurations where the guarantee does not hold.
+Recovery and storage flush guarantees for the durable stores.
 
 ## The promise
 
 **When `createTask()` returns, the task is durable**: a `tasks/get` for that id would find it. The extension requires this (a server MUST NOT return a `CreateTaskResult` until the task is durably created). Every other write works the same way: when `complete()` resolves, the result has reached the boundary you configured.
 
-Both stores canonicalise the same JSON before writing (`-0` becomes `0`), so a live result and the same result after replay are identical.
+The stores canonicalise JSON before writing (`-0` becomes `0`), so a live result and the same result after reopen are identical.
 
 ## Where the boundary is
 
@@ -79,9 +79,21 @@ A failed automatic compaction never fails the mutation that triggered it: that w
 
 `maxEntryBytes` defaults to 8 MiB per encoded record. A larger `result` throws `TaskEntryTooLargeError` (`code: "ERR_ENTRY_TOO_LARGE"`) and **commits nothing**: the task stays where it was, and the worker can complete again with something smaller ([example](api.md#errors)). The limit exists because an unbounded record means an unbounded write and an unbounded replay.
 
+SQLite counts the UTF-8 bytes of the JSON record. The WAL store also counts its envelope. Leave room below the limit if the same payload will be written to both stores.
+
+## SQLite
+
+`NodeSqliteTaskStore` owns one dedicated file on local disk. SQLite may create `-wal` and `-shm` files beside it. Keep the files together, and use the same local path from every process on the host. Network filesystems and access from multiple hosts are unsupported.
+
+The store enables `journal_mode=WAL` and `synchronous=FULL` for durable commits. It rejects foreign databases and unknown schema versions. SQLite recovers committed rows when the file is reopened after a crash. Changes without a commit are discarded. A write that was still in flight may have committed before the caller received the result. Survival after power loss depends on the filesystem and storage honoring SQLite's locks and flushes.
+
+Every write puts the JSON and its indexed version and expiry in one transaction. CAS checks the version and the record read before the write. A task recreated between the read and the write can therefore raise `ConcurrentUpdateError` with the same expected and actual version. Reads leave records unchanged. Expired rows stay hidden until `sweep()` deletes them. Keep process clocks aligned for shared expiry.
+
+`test/sqlite-process.test.ts` covers simultaneous opens, lock contention, four independent writers and recovery after `SIGKILL`, including a transaction that spilled uncommitted pages to the WAL.
+
 ## Two unsupported configurations
 
-**Two processes on one directory.** `process-wal` is single-writer and does not lock, so two writers interleave records and corrupt the log. For several instances, implement `TaskStore` over a store that arbitrates writes; `mcp-durable-tasks/testing` gives you the suite before you start.
+**Two processes on one WAL store directory.** `process-wal` is single-writer and does not lock, so two writers can interleave records and corrupt the log.
 
 **Ephemeral filesystems.** A serverless function's disk does not outlive the invocation, so "durable" means nothing there. Use `MemoryTaskStore`, with tasks that do not outlive the process.
 

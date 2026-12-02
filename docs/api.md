@@ -16,6 +16,7 @@ import { runTaskStoreConformance } from "mcp-durable-tasks/testing";
 | --------------------------- | -------------------------------- | ------------- |
 | `mcp-durable-tasks`         | engine, `MemoryTaskStore`, types | nothing       |
 | `mcp-durable-tasks/wal`     | `WalTaskStore`                   | `process-wal` |
+| `mcp-durable-tasks/sqlite`  | `NodeSqliteTaskStore`            | `node:sqlite` |
 | `mcp-durable-tasks/testing` | the store conformance kit        | nothing       |
 
 The main entry point imports no Node built-ins, so the engine and `MemoryTaskStore` also run in Workers, Deno and Bun.
@@ -308,6 +309,29 @@ Any other `compactEvery` (`NaN`, 0, a negative number) throws `TypeError` before
 ### `compact(): void`
 
 Rewrites the log as a snapshot of live tasks and drops everything before it. Runs automatically per `compactEvery`; call it yourself to choose when ([durability](durability.md#compaction)).
+
+---
+
+## `NodeSqliteTaskStore`
+
+```ts
+import { NodeSqliteTaskStore } from "mcp-durable-tasks/sqlite";
+
+const store = new NodeSqliteTaskStore({ file: "./data/tasks.sqlite" });
+```
+
+The constructor takes `NodeSqliteTaskStoreOptions`.
+
+| Option          | Type           | Default    | Meaning                                                           |
+| --------------- | -------------- | ---------- | ----------------------------------------------------------------- |
+| `file`          | `string`       | —          | Dedicated local database file. Its parent directory must exist.   |
+| `busyTimeoutMs` | `number`       | 250        | Milliseconds to wait for a lock. Integer from 0 to 2,147,483,647. |
+| `maxEntryBytes` | `number`       | 8 MiB      | Positive safe integer. Maximum UTF-8 bytes of one JSON record.    |
+| `now`           | `() => number` | `Date.now` | Injectable clock for expiry.                                      |
+
+`/sqlite` requires SQLite 3.51.3 or later. Official Node releases first bundle it in 22.22.3, 24.15.0 and 26.0.0 on their respective lines. The store rejects older SQLite builds before changing the journal mode.
+
+The five `TaskStore` methods return promises. The built-in `DatabaseSync` runs on the calling thread, so reading, writing and waiting for locks block that thread. An exhausted lock wait propagates SQLite's error. `close()` is idempotent and closes this instance's connection. See [SQLite durability](durability.md#sqlite) for file ownership and deployment limits.
 
 ---
 

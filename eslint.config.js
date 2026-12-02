@@ -29,8 +29,8 @@ export default tseslint.config(
     // Bun — where `node:*` does not resolve (docs/contract.md). tsc cannot express
     // "these files may not touch Node built-ins while those may", because the
     // two share one `types` setting, so the boundary is enforced per file
-    // here. `src/wal.ts` is deliberately absent from this list: WalTaskStore
-    // is the entry point that is *allowed* to be Node-only.
+    // here. Both store entry points, `src/wal.ts` and `src/sqlite.ts`, can
+    // use Node built-ins.
     files: ["src/index.ts", "src/testing.ts"],
     rules: {
       "no-restricted-imports": [
@@ -40,7 +40,7 @@ export default tseslint.config(
             {
               group: ["node:*"],
               message:
-                "The engine, MemoryTaskStore and the conformance kit must run without Node built-ins. Node-only code belongs in src/wal.ts.",
+                "The engine, MemoryTaskStore and the conformance kit must run without Node built-ins. Node-only store code belongs in src/wal.ts or src/sqlite.ts.",
             },
           ],
         },

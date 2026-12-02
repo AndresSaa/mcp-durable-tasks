@@ -140,7 +140,7 @@ export class TaskEntryTooLargeError extends Error {
     cause: unknown,
   ) {
     super(
-      `${taskId === undefined ? "Task record" : `Task ${taskId}`} exceeds WalTaskStore maxEntryBytes (${maxEntryBytes} bytes)`,
+      `${taskId === undefined ? "Task record" : `Task ${taskId}`} exceeds maxEntryBytes (${maxEntryBytes} bytes)`,
       { cause },
     );
     this.name = "TaskEntryTooLargeError";
@@ -150,7 +150,7 @@ export class TaskEntryTooLargeError extends Error {
 }
 
 /**
- * Recognises an oversized WAL entry across duplicated packages and bundles.
+ * Recognises an oversized store entry across duplicated packages and bundles.
  * The code originates in process-wal and is deliberately preserved by
  * `TaskEntryTooLargeError`; class identity is not part of that contract.
  */

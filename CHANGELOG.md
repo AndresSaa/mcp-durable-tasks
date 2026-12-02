@@ -6,6 +6,10 @@ This package is pre-1.0. Until `1.0.0`, a breaking change is a **minor** bump wi
 
 ## [Unreleased]
 
+### Added
+
+- `NodeSqliteTaskStore` on `mcp-durable-tasks/sqlite` shares durable task records across processes on one host. It owns a dedicated local file and needs Node's built-in SQLite 3.51.3 or later.
+
 ## [0.5.0] - 2026-11-11
 
 ### Added

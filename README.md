@@ -47,21 +47,22 @@ If tasks do not need to outlive the process (in tests, for example), use `Memory
 pnpm add mcp-durable-tasks process-wal
 ```
 
-Needs Node.js 22 or newer. `process-wal` is an optional peer dependency, and only the `/wal` entry point uses it. If you only want `MemoryTaskStore`, skip it.
+Needs Node.js 22 or newer. Install the optional `process-wal` peer when using `/wal`. The SQLite entry point needs a [Node build with SQLite 3.51.3 or later](docs/api.md#nodesqlitetaskstore).
 
 | Entry point                 | What it contains                     | Needs         |
 | --------------------------- | ------------------------------------ | ------------- |
 | `mcp-durable-tasks`         | the engine, `MemoryTaskStore`, types | nothing       |
 | `mcp-durable-tasks/wal`     | `WalTaskStore`                       | `process-wal` |
+| `mcp-durable-tasks/sqlite`  | `NodeSqliteTaskStore`                | `node:sqlite` |
 | `mcp-durable-tasks/testing` | the store conformance kit            | nothing       |
 
 The main entry point uses no Node built-ins, so the engine and `MemoryTaskStore` also run in web-standard runtimes.
 
 ## Two limits to know first
 
-**`WalTaskStore` is for one process and one disk.** It uses [`process-wal`](https://github.com/AndresSaa/process-wal), which has a single writer. If two processes open the same directory, the log gets corrupted. That fits MCP servers over stdio (Claude Code, Cursor, VS Code), where long tasks such as builds and test suites are common. If your server is stateless behind a load balancer, implement `TaskStore` on your shared database. It has five methods, and the [conformance kit](#writing-your-own-store) tests your implementation.
+**`WalTaskStore` is for one process and one disk.** Two processes writing to its directory can corrupt the log. It fits local stdio servers. Use [`NodeSqliteTaskStore`](docs/api.md#nodesqlitetaskstore) when several processes on the same host need to share a dedicated database file. For servers on different hosts, implement `TaskStore` on your shared database and run the [conformance kit](#writing-your-own-store).
 
-**A running worker stays in one process.** The saved record is safe when several instances write it, but the promise that `requestInput()` returns and the cancellation signal live in the process that runs the worker. While it runs, `tasks/update` and `tasks/cancel` must reach that same instance. Over Streamable HTTP, the client sends the task ID in an `Mcp-Name` header, so your load balancer can route on it. That routing is your job: this library does not read headers and has no queue. See [process boundaries](docs/contract.md#process-boundaries).
+**A running worker stays in one process.** Even with a shared store, the promise that `requestInput()` returns and the cancellation signal live in the process that runs the worker. While it runs, `tasks/update` and `tasks/cancel` must reach that instance. Over Streamable HTTP, the host can route using the client's `Mcp-Name` header. See [process boundaries](docs/contract.md#process-boundaries).
 
 ## What survives a crash
 
@@ -71,8 +72,9 @@ The main entry point uses no Node built-ins, so the engine and `MemoryTaskStore`
 | ------------------------ | --------------------------------- | ------------------------------ |
 | `fsync: false` (default) | Recoverable                       | Not guaranteed                 |
 | `fsync: true`            | Recoverable                       | Requests a storage flush first |
+| SQLite (WAL + FULL)      | Recoverable                       | Requests a storage flush first |
 
-The left column is tested. `test/crash.test.ts` starts real child processes, kills them with `SIGKILL` and reopens the directory. [Durability](docs/durability.md) lists every scenario.
+Both durable stores are tested with real child processes, `SIGKILL` and a reopen. [Durability](docs/durability.md) describes the recovery and flush guarantees.
 
 A worker's suspended `requestInput()` call does not survive a restart, but the answers do. A restarted worker calls `task.resumeInput()` first, which returns the replies that arrived while no worker was waiting (at most once).
 

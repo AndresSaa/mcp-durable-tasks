@@ -124,6 +124,17 @@ try {
         'require("mcp-durable-tasks")',
       ),
     ],
+    ...[
+      ["ESM · sqlite", "module", 'await import("mcp-durable-tasks/sqlite")'],
+      ["CJS · sqlite", "commonjs", 'require("mcp-durable-tasks/sqlite")'],
+    ].map(([label, type, binding]) => [
+      label,
+      type,
+      `const { NodeSqliteTaskStore } = ${binding};
+       const store = new NodeSqliteTaskStore({ file: "./tasks.sqlite" });
+       if ((await store.get("missing")) !== undefined) throw new Error("expected an empty store");
+       await store.close();`,
+    ]),
   ];
 
   for (const [label, type, source] of checks) {

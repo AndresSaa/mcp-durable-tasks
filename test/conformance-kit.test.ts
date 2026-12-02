@@ -11,8 +11,9 @@ import {
   type ConformanceCheck,
 } from "../src/testing.js";
 import { WalTaskStore } from "../src/wal.js";
+import { NodeSqliteTaskStore } from "../src/sqlite.js";
 
-// The public contract requires the kit to pass against both included stores.
+// The public contract requires the kit to pass against all included stores.
 // It is the product, not an internal helper — so it is exercised here the same
 // way a third party would use it, through the public entry point.
 
@@ -62,6 +63,32 @@ describe("the kit passes against WalTaskStore", () => {
       };
     },
     { runner: vitestRunner },
+  );
+});
+
+describe("the kit passes against NodeSqliteTaskStore", () => {
+  runTaskStoreConformance(
+    "NodeSqliteTaskStore",
+    () => {
+      const clock = movableClock();
+      const dir = mkdtempSync(path.join(tmpdir(), "mdt-conf-sqlite-"));
+      const file = path.join(dir, "tasks.sqlite");
+      const open = () => new NodeSqliteTaskStore({ file, now: clock.now });
+      return {
+        store: open(),
+        advanceTime: clock.advance,
+        reopen: open,
+        dispose: () => rmSync(dir, { recursive: true, force: true }),
+      };
+    },
+    {
+      runner: {
+        ...vitestRunner,
+        skip: (_context, reason) => {
+          throw new Error(reason);
+        },
+      },
+    },
   );
 });
 

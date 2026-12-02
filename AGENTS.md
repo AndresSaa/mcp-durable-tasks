@@ -8,12 +8,10 @@ before changing anything.
 The shipped surface is the server-side engine of the MCP Tasks extension
 (`io.modelcontextprotocol/tasks`, SEP-2663): state machine, TTL, polling hints,
 and the `inputRequests` round-trip, behind a small `TaskStore` interface with
-two included implementations (`MemoryTaskStore`, `WalTaskStore` on top of
-`process-wal`). The roadmap admits only two narrow additions: a change emitter
-for `notifications/tasks` (the engine emits, the host delivers), and a
-first-party `node:sqlite` store for one dedicated local file. Neither addition
-turns this into a transport, queue, agent runtime or package family. There is
-no client side: the official `@modelcontextprotocol/ext-tasks/client` owns it,
+three included implementations (`MemoryTaskStore`, `WalTaskStore` on top of
+`process-wal`, and `NodeSqliteTaskStore` for a dedicated local file).
+The engine emits changes for the host to deliver as `notifications/tasks`.
+There is no client side: the official `@modelcontextprotocol/ext-tasks/client` owns it,
 and the earlier task-follower plan was dropped by an explicit decision
 (`docs/contract.md#decision-no-client-follower`).
 
@@ -72,7 +70,7 @@ changed.
 ## Commands
 
 ```sh
-pnpm build         # tsup — dual CJS/ESM + .d.ts into dist/, three entry points
+pnpm build         # tsup — dual CJS/ESM + .d.ts into dist/, four entry points
 pnpm test          # build, then vitest run — unit + conformance + crash tests
 pnpm test:watch    # vitest
 pnpm coverage      # vitest run --coverage — local gate, no hosted service
@@ -89,15 +87,15 @@ Three things about the layout that are decisions, not accidents:
   (`engines: >=22`) still uses. The node16 and bundler profiles are not
   relaxed, and `publint` still runs `--strict`.
 - **`smoke:package` installs the packed tarball into a workspace with no
-  `process-wal`,** then imports `.` and `/testing` by name in both ESM and CJS.
+  `process-wal`,** then imports `.`, `/sqlite` and `/testing` by name in both ESM and CJS.
   That absence is the assertion: it is what proves `MemoryTaskStore` costs no
   dependencies. `/wal` is deliberately excluded — it is the entry point allowed
   to need the peer, so loading it there would prove the opposite.
 - **The "no `node:*`" boundary is an eslint rule, not a tsconfig.** `tsc` has
   one `types` setting for the whole project, so it cannot say "these files may
   touch Node built-ins while those may not". `eslint.config.js` restricts
-  `node:*` imports in `src/index.ts` and `src/testing.ts` and leaves
-  `src/wal.ts` alone.
+  `node:*` imports in `src/index.ts` and `src/testing.ts`. The Node-only
+  store entry points are `src/wal.ts` and `src/sqlite.ts`.
 
 No `pnpm bench` yet — process-wal already benchmarks the storage layer this
 package builds on; add one here only when a quantitative claim about the
@@ -274,7 +272,8 @@ proposal to make.
   only `MemoryTaskStore` must not be forced to install it.
 - **No native binaries, no build step outside `tsc`/`tsup`.**
 - **Node.js 22+.** The engine and `MemoryTaskStore` must run in web-standard
-  runtimes without `node:fs`.
+  runtimes without `node:fs`. Only `/sqlite` requires
+  [SQLite 3.51.3 or later](docs/api.md#nodesqlitetaskstore).
 - **Public API is provisional until the open conformance questions are closed
   and `v1.0.0` ships** (`docs/contract.md#version-contract`). This is the
   opposite of process-wal's posture, deliberately: process-wal's API has been
@@ -377,7 +376,7 @@ behind each rule:
   process-wal: the behavior under test is the real behavior.
 - Crash tests use a real child process and real `SIGKILL`, with explicit sync
   points, never sleeps.
-- The conformance kit (`mcp-durable-tasks/testing`) must pass against both
+- The conformance kit (`mcp-durable-tasks/testing`) must pass against all
   included stores before it ships — it is the product, not an internal helper.
 - Windows is a first-class target, same as process-wal — no POSIX-only
   assumptions.
