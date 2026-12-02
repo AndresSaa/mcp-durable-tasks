@@ -362,10 +362,25 @@ behind each rule:
 - Conventional Commits 1.0.0 for commit subjects and PR titles (squash-merged,
   title becomes the commit on `main`); `!` + `BREAKING CHANGE:` footer for
   breaking changes.
-- **No AI attribution, ever.** No `Co-Authored-By: Claude …`, no "Generated
-  with Claude Code," in commits, PR titles/bodies, `CHANGELOG.md`, comments, or
-  release notes — including tool defaults that inject them. Applies to every
-  agent and tool in this repository, no exceptions.
+- **AI authorship, creation, and editing claims are prohibited.** This applies
+  to commits, PR titles and bodies, issues, `CHANGELOG.md`, comments (including
+  review comments), and release notes. Examples include
+  `Co-authored-by: Cursor`, `Made with Cursor`,
+  `Made with [Cursor](https://cursor.com)`, `Generated with Claude`,
+  `Made-with:`, `Written by Codex`, `Edited by Copilot`, badges, PR footers,
+  and equivalent wording. The rule applies to every tool, including attribution
+  it inserts automatically.
+
+  Cursor can add these lines to commit messages or append them to PR bodies.
+  Remove any such line from the PR body before requesting review. Use
+  `gh pr edit` if the client added it after creation. If a local commit already
+  contains attribution, rewrite its message before pushing.
+
+  `pnpm install` sets the repository's `core.hooksPath` to `.githooks` unless
+  Git already has hooks configured. The `prepare-commit-msg` hook removes known
+  attribution lines from the draft commit message. Inspect the final message,
+  especially after editing or when using custom hooks. Do not use `--no-verify`.
+
 - Every PR targets `main`, never another PR; squash-merge only; green matrix
   required (Linux/macOS/Windows × Node 22/24, plus a non-blocking Node Current
   leg); never skip hooks or CI.
