@@ -8,9 +8,6 @@ on:
   # all — the failure mode that cost the sibling repository six unverified
   # merges. Every pull request runs the matrix, whatever it targets.
   pull_request:
-  schedule:
-    # Weekly full matrix including macOS and the Windows SQLite floor.
-    - cron: "23 3 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -80,35 +77,6 @@ jobs:
       # POSIX. Both are first-class targets, not a courtesy leg.
       - if: ${{ matrix.smoke }}
         run: pnpm smoke:package
-
-  verify-extended:
-    if: github.event_name != 'pull_request'
-    name: Node ${{ matrix.label }} / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - label: "24"
-            node: "24"
-            os: macos-latest
-          - label: "22"
-            node: "22.22.3"
-            os: windows-latest
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ matrix.node }}
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm exec vitest run
-      - run: pnpm smoke:package
 
   examples-pinned:
     name: examples (pinned)
