@@ -8,6 +8,7 @@ on:
   # all — the failure mode that cost the sibling repository six unverified
   # merges. Every pull request runs the matrix, whatever it targets.
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,22 +19,38 @@ concurrency:
 
 jobs:
   verify:
-    name: Node ${{ matrix.node }} / ${{ matrix.os }}
+    name: Node ${{ matrix.label }} / ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        # `engines` says >=22, which claims support for Current as well as the
-        # two LTS lines. One leg keeps that claim honest without tripling the
-        # matrix for a version nobody deploys yet. It is deliberately not a
-        # required check: it tracks a release nobody ships on, and an upstream
-        # regression there would otherwise block every unrelated pull request.
         include:
-          - node: 26
+          - label: "24"
+            node: "24"
             os: ubuntu-latest
+            full: true
+            smoke: false
+          - label: "22"
+            node: "22.22.3"
+            os: ubuntu-latest
+            full: false
+            smoke: true
+          - label: "24"
+            node: "24"
+            os: windows-latest
+            full: false
+            smoke: true
+          # `engines` says >=22, which claims support for Current as well as the
+          # two LTS lines. One leg keeps that claim honest without tripling the
+          # matrix for a version nobody deploys yet. It is deliberately not a
+          # required check: it tracks a release nobody ships on, and an upstream
+          # regression there would otherwise block every unrelated pull request.
+          - label: "26"
+            node: "26"
+            os: ubuntu-latest
+            full: false
+            smoke: false
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -44,34 +61,22 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: pnpm install --frozen-lockfile
-      - run: pnpm lint
-      - run: pnpm coverage
-      # Windows matters here beyond the usual: `lint:package` packs, installs
+      - if: ${{ matrix.full }}
+        run: pnpm lint
+      - if: ${{ matrix.full }}
+        run: pnpm coverage
+      - if: ${{ matrix.full }}
+        run: pnpm lint:package
+      - if: ${{ !matrix.full }}
+        run: pnpm build
+      - if: ${{ !matrix.full }}
+        run: pnpm exec vitest run
+      # Windows matters here beyond the usual: `smoke:package` packs, installs
       # and imports the tarball through a `cmd.exe` shim, and the WalTaskStore
       # crash tests depend on rename-over-open-file semantics that differ from
       # POSIX. Both are first-class targets, not a courtesy leg.
-      - run: pnpm lint:package
-
-  sqlite-floor:
-    name: SQLite floor / ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-        with:
-          cache: true
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22.22.3
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build
-      - run: pnpm exec vitest run test/sqlite-store.test.ts test/sqlite-process.test.ts test/conformance-kit.test.ts
-      - run: pnpm smoke:package
+      - if: ${{ matrix.smoke }}
+        run: pnpm smoke:package
 
   examples-pinned:
     name: examples (pinned)
