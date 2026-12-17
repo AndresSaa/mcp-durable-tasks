@@ -135,7 +135,7 @@ gh discussion create -R AndresSaa/mcp-durable-tasks --category Announcements --t
 
 ## Protección de `main`
 
-El ruleset `main` (`20643761`) prohíbe borrados y non-fast-forward, exige PR con squash y rama al día. Son obligatorios los seis checks estables de Node 22/24 y `lint-title`. Node 26 es informativo; CodeQL y Socket Security no bloquean.
+El ruleset `main` (`20643761`) prohíbe borrados y non-fast-forward, exige PR con squash y rama al día. Son obligatorios `Node 22 / ubuntu-latest`, `Node 24 / ubuntu-latest`, `Node 24 / windows-latest` y `lint-title`; macOS y Windows `22.22.3` corren en `main`, semanalmente y bajo demanda. Node 26 es informativo; CodeQL y Socket Security no bloquean.
 
 ```powershell
 gh api repos/AndresSaa/mcp-durable-tasks/rulesets/20643761 `

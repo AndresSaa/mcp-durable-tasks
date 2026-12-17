@@ -278,7 +278,7 @@ transport or compatibility entry point.
 - The conformance kit runs against all included stores and deliberately broken ones (undefined ignored, `null` read as delete, dropped `error`, frozen `lastUpdatedAt`, dropped fields, fields unknown to an older field list dropped on write or replay, no CAS, live references). It accepts any clock origin the subject declares through `now()`. Optional clock and reopen capabilities are reported as real skips, never false passes.
 - Crash tests use child processes, explicit IPC commit points and real `SIGKILL`, and load `dist/`, not source.
 - The property-based state machine generates progress, TTL and clock changes, partial and duplicate inputs, cancellation, terminal races and foreign CAS conflicts, and compares complete records, wire projections and worker effects after every step.
-- CI runs Node 22 and 24 on Linux, macOS and Windows; Node Current is informative. Package validation checks CJS, ESM, declarations and a tarball installed without the optional WAL peer.
+- CI runs Linux (Node `22.22.3` floor and 24) and Windows (Node 24) on pull requests, with Node Current informative; macOS (Node 24) and Windows `22.22.3` run on `main`, weekly, and via manual dispatch. Static lint and `publint`/`attw` run once on Linux, while `smoke:package` runs across OSes on a tarball installed without the optional WAL peer.
 
 ## Version contract
 

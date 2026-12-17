@@ -284,7 +284,7 @@ proposal to make.
   `lastUpdatedAt` (I3).
 - **No enumeration API, ever** (I7). `sweep()` is internal and never returns
   payloads.
-- **Vitest. CI on Linux/macOS/Windows, Node 22 and 24.**
+- **Vitest. CI runs Linux and Windows on PRs (Node 22 and 24), plus macOS and the Windows 22.22.3 floor on `main`, weekly, and on demand.**
 - **After the first manual registry bootstrap, provenance-attested publishing
   over OIDC. No tokens in the repo.**
 - **Cover error paths, not just the happy path** — especially the real-process
@@ -381,9 +381,11 @@ behind each rule:
   attribution lines from the draft commit message. Inspect the final message,
   especially after editing or when using custom hooks. Do not use `--no-verify`.
 
-- Every PR targets `main`, never another PR; squash-merge only; green matrix
-  required (Linux/macOS/Windows × Node 22/24, plus a non-blocking Node Current
-  leg); never skip hooks or CI.
+- Every PR targets `main`, never another PR; squash-merge only; green PR matrix
+  required (`Node 22 / ubuntu-latest`, `Node 24 / ubuntu-latest`,
+  `Node 24 / windows-latest`, plus `lint-title`; `Node 26 / ubuntu-latest` is
+  non-blocking; macOS and Windows Node 22 run on `main`, weekly, and on
+  demand); never skip hooks or CI.
 
 ## Testing notes
 
