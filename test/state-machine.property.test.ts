@@ -357,9 +357,9 @@ async function assertState(
   expect(Object.keys(view).sort()).toEqual(expectedKeys);
 
   if (model.status === "input_required") {
-    expect(view).toMatchObject({
-      inputRequests: ownRecord(model.inputRequests!),
-    });
+    const outstanding = new Map(model.inputRequests!);
+    for (const key of model.inputResponses!.keys()) outstanding.delete(key);
+    expect(view).toHaveProperty("inputRequests", ownRecord(outstanding));
   } else if (model.status === "completed") {
     expect(view).toMatchObject({ result: model.result });
   } else if (model.status === "failed") {

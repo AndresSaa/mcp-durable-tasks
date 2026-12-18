@@ -142,7 +142,6 @@ for (const kind of ["memory", "wal"] as const) {
       const seen: DetailedTask[] = [];
       engine.onTaskChanged("t", (task) => {
         seen.push(task);
-        conforms(task);
       });
       await engine.createTask({ ttlMs: null });
       await engine.handle("t").progress("working", { pollIntervalMs: 23 });
@@ -161,7 +160,12 @@ for (const kind of ["memory", "wal"] as const) {
       await former.cancelTask("t");
       await rejected;
       await engine.updateTask("t", { a: { roots: [] } });
-      expect(seen.at(-1)?.status).toBe("input_required");
+      const partial = await engine.getTask("t");
+      expect(partial.status).toBe("input_required");
+      expect(partial).toHaveProperty("inputRequests", {
+        b: { method: "roots/list" },
+      });
+      expect(seen.at(-1)).toEqual(partial);
       const beforeNoop = seen.length;
       await engine.updateTask("t", {
         a: { roots: [] },
@@ -190,6 +194,7 @@ for (const kind of ["memory", "wal"] as const) {
       await engine.cancelTask("t");
       await expect(engine.handle("t").progress("late")).rejects.toThrow();
       expect(seen).toHaveLength(terminalCount);
+      for (const task of seen) conforms(task);
       // Close the former lifecycle too; close is idempotent on both stores.
       await former.close();
     });

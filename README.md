@@ -159,7 +159,8 @@ This version is `v0.6.0`. Before `1.0.0`, breaking changes ship as minor release
 `TaskLifecycle.onTaskChanged(taskId, listener)` observes committed snapshots for
 the optional `notifications/tasks` message. The engine emits; your host owns
 subscriptions and delivery. Notifications are best-effort; recover with
-`tasks/get`. See the [API](docs/api.md#ontaskchangedtaskid-listener-options) and
+`tasks/get`. A reconnecting client can use `inputRequests` to see which answers
+are still needed. See the [API](docs/api.md#ontaskchangedtaskid-listener-options) and
 [public SDK host example](examples/conformance-reproductions/task-notifications.mts). There is no client entry point and none is planned; use `@modelcontextprotocol/ext-tasks/client`.
 
 ## Official references
