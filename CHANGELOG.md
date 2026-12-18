@@ -6,6 +6,10 @@ This package is pre-1.0. Until `1.0.0`, a breaking change is a **minor** bump wi
 
 ## [Unreleased]
 
+### Fixed
+
+- After a partial reply, `tasks/get` and change snapshots list only the requests still awaiting answers.
+
 ## [0.6.0] - 2026-12-02
 
 ### Added
