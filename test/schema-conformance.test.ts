@@ -724,6 +724,18 @@ describe("the wire projection is closed", () => {
     ["completed without result", { status: "completed" }],
     ["failed without error", { status: "failed" }],
     ["input_required without inputRequests", { status: "input_required" }],
+    [
+      "input_required with an empty request map",
+      { status: "input_required", inputRequests: {} },
+    ],
+    [
+      "input_required with every request answered",
+      {
+        status: "input_required",
+        inputRequests: { a: ROOTS, b: ELICIT },
+        inputResponses: { a: { roots: [] }, b: { action: "decline" } },
+      },
+    ],
     ["working with a result", { status: "working", result: {} }],
     [
       "cancelled with pending input",

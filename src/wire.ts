@@ -127,6 +127,9 @@ export function toDetailedTask(record: TaskRecord): DetailedTask {
       const outstanding = Object.entries(record.inputRequests!).filter(
         ([key]) => !Object.hasOwn(answered, key),
       );
+      if (outstanding.length === 0) {
+        corrupt(record, "input_required has no outstanding input requests");
+      }
       return {
         ...base(record),
         ...COMPLETE_RESULT,
