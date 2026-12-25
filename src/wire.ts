@@ -122,13 +122,21 @@ export function toDetailedTask(record: TaskRecord): DetailedTask {
     case "working":
       return { ...base(record), ...COMPLETE_RESULT, status: "working" };
 
-    case "input_required":
+    case "input_required": {
+      const answered = record.inputResponses ?? {};
+      const outstanding = Object.entries(record.inputRequests!).filter(
+        ([key]) => !Object.hasOwn(answered, key),
+      );
+      if (outstanding.length === 0) {
+        corrupt(record, "input_required has no outstanding input requests");
+      }
       return {
         ...base(record),
         ...COMPLETE_RESULT,
         status: "input_required",
-        inputRequests: structuredClone(record.inputRequests!),
+        inputRequests: structuredClone(Object.fromEntries(outstanding)),
       };
+    }
 
     case "completed":
       return {

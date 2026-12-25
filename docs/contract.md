@@ -104,7 +104,7 @@ The check and the snapshot still differ in two ways:
 Round-trip rules:
 
 - A request key is unique for the whole life of a task, across rounds and terminal transitions. The store persists `usedInputKeys`, so replay cannot make an old key reusable.
-- Partial responses are accepted. The task stays `input_required` until every live key is answered.
+- After a partial response, the task stays `input_required`. The store keeps the full round for the worker. `tasks/get` and change notifications expose only unanswered keys in `inputRequests`.
 - Responses for unknown, already answered or otherwise non-live keys are ignored. A mixed update applies the live keys and drops the rest.
 - Local waiters are registered before `input_required` is observable, and settle only from a committed store update. A losing CAS candidate cannot release a waiter.
 - A waiter can receive answers only once its own round's write has committed and this process has seen it. A reply that lands earlier is kept like one with no worker, then handed to the waiter if its write commits; if the write fails (a spent key, for example), the answers stay for `resumeInput()`.
