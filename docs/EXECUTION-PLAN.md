@@ -6,7 +6,7 @@
 
 ## 0. Dónde estamos
 
-Última revisión: 2 de diciembre de 2026.
+Última revisión: 25 de diciembre de 2026.
 
 | Versión  | Estado                                                                                                                                                                             |
 | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -17,7 +17,8 @@
 | `v0.4.0` | Publicada. Cierra los problemas conocidos de `0.3.0`, aborta la `signal` del worker al vencer el TTL y corrige las carreras de input que encontraron dos auditorías más.           |
 | `v0.4.1` | Publicada. Solo docs: README reescrito y docs actualizados en npm. Sin cambios de código.                                                                                          |
 | `v0.5.0` | Publicada en npm con OIDC y provenance. Incluye el emisor de F12.                                                                                                                  |
-| `v0.6.0` | Fase 13 fusionada. Versión preparada para el tag.                                                                                                                                  |
+| `v0.6.0` | Publicada en npm con OIDC y provenance. Añadió `NodeSqliteTaskStore`.                                                                                                              |
+| `v0.6.1` | Versión preparada para el tag. Omite `inputRequests` ya respondidas en snapshots tras respuestas parciales y remide compatibilidad con SDK `2.6.0`.                                |
 
 El orden de `0.5.0` y `0.6.0` es una decisión de [contrato de versiones](./contract.md#version-contract), no una reserva irrevocable. Cambiarlo exige antes un cambio contractual.
 
@@ -78,7 +79,7 @@ Cinco escenarios con proceso hijo real, `SIGKILL` real y puntos de sincronizaci�
 
 - R7.1 corrigió una premisa falsa: el Inspector no reescribe frames. Responde los POST de `tasks/*` en middleware HTTP antes de `createMcpHandler`. La afirmación contraria venía de un borrador y había llegado al contrato público; se corrigió allí.
 - R7.2: la costura la implementa el host, no el paquete. No hay `/sdk-v2`, el paquete no importa el SDK y no convierte un defecto de una versión en API propia.
-- R7.3: upstream readmitió los métodos en `server` 2.3.0 ([typescript-sdk#2599](https://github.com/modelcontextprotocol/typescript-sdk/pull/2599)). El ejemplo perdió su workaround. La medición actual está en [el contrato](./contract.md#measured-with-250). Reabrir una costura en el paquete exigiría una discusión y un cambio contractual aparte.
+- R7.3: upstream readmitió los métodos en `server` 2.3.0 ([typescript-sdk#2599](https://github.com/modelcontextprotocol/typescript-sdk/pull/2599)). El ejemplo perdió su workaround. La medición actual está en [el contrato](./contract.md#measured-with-260). Reabrir una costura en el paquete exigiría una discusión y un cambio contractual aparte.
 
 ### Documentación y `v0.1.0` (F8)
 
