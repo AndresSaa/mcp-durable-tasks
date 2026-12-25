@@ -108,7 +108,7 @@ The demo runs on every pull request. It also shows how to serve `tasks/*` throug
 
 ## Using it with the official SDK
 
-Since `@modelcontextprotocol/server` 2.3.0 ([typescript-sdk#2599](https://github.com/modelcontextprotocol/typescript-sdk/pull/2599)), register `tasks/get`, `tasks/update` and `tasks/cancel` with an explicit schema: `setRequestHandler(method, schemas, handler)`. Typed registration and `fallbackRequestHandler` still answer `-32601` for get and cancel (measured on 2.5.0). Two details are easy to miss:
+Since `@modelcontextprotocol/server` 2.3.0 ([typescript-sdk#2599](https://github.com/modelcontextprotocol/typescript-sdk/pull/2599)), register `tasks/get`, `tasks/update` and `tasks/cancel` with an explicit schema: `setRequestHandler(method, schemas, handler)`. Typed registration and `fallbackRequestHandler` still answer `-32601` for get and cancel (measured on 2.6.0). Two details are easy to miss:
 
 - The SDK answers `-32020` before any handler runs when the `Mcp-Name` header does not match `params.taskId`.
 - On a `2026-07-28` request, `params.inputResponses` arrives as `ctx.mcpReq.inputResponses`. A `tasks/update` handler must read it there.
@@ -154,7 +154,7 @@ If you publish a store, open an issue and we can link it from these docs.
 
 ## Status
 
-This version is `v0.6.0`. Before `1.0.0`, breaking changes ship as minor releases and the public API may still change; the changelog lists them. The roadmap is in the [contract](docs/contract.md).
+This version is `v0.6.1`. Before `1.0.0`, breaking changes ship as minor releases and the public API may still change; the changelog lists them. The roadmap is in the [contract](docs/contract.md).
 
 `TaskLifecycle.onTaskChanged(taskId, listener)` observes committed snapshots for
 the optional `notifications/tasks` message. The engine emits; your host owns

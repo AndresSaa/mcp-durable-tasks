@@ -6,9 +6,19 @@ This package is pre-1.0. Until `1.0.0`, a breaking change is a **minor** bump wi
 
 ## [Unreleased]
 
+## [0.6.1] - 2026-12-25
+
 ### Fixed
 
-- After a partial reply, `tasks/get` and change snapshots list only the requests still awaiting answers.
+- After a partial reply, `tasks/get` and change snapshots list only the requests still awaiting answers; corrupt `input_required` records with no unanswered requests now fail loudly instead of emitting an empty `inputRequests` object.
+
+### Changed
+
+- Re-measured the conformance reproductions with SDK server/client 2.6.0 and node 2.1.3. Explicit-schema task handlers still work; the result discriminator defect (A10) remains.
+
+### Security
+
+- Updated the development `vite` dependency override to `8.2.6` to address GHSA-p4f5-76q4-ffq7.
 
 ## [0.6.0] - 2026-12-02
 
@@ -154,7 +164,8 @@ First public release, followed by a one-time manual npm publication to establish
 - CAS conflicts are recognized by error name, so duplicated installs do not break retries.
 - Worker coordination is process-local: a multi-instance host needs request affinity for live workers.
 
-[Unreleased]: https://github.com/AndresSaa/mcp-durable-tasks/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/AndresSaa/mcp-durable-tasks/compare/v0.6.1...HEAD
+[0.6.1]: https://github.com/AndresSaa/mcp-durable-tasks/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/AndresSaa/mcp-durable-tasks/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/AndresSaa/mcp-durable-tasks/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/AndresSaa/mcp-durable-tasks/compare/v0.4.0...v0.4.1
